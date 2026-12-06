@@ -1,7 +1,7 @@
 [project]
 name = "flash-attention"
 version = "0.1.0"
-description = "Add your description here"
+description = "FlashAttention (forward and backward) built from scratch in Triton"
 readme = "README.md"
 authors = [
     { name = "Pilot-Khadka", email = "khdpilot@gmail.com" }
@@ -10,13 +10,9 @@ requires-python = ">=3.10"
 dependencies = [
     "matplotlib>=3.10.9",
     "pandas>=2.3.3",
-    "torch>=2.12.0",
-    "torchvision>=0.27.0",
-    "triton>=3.7.0",
+    "torch>=2.11.0",
+    "triton>=3.6.0",
 ]
-
-[project.scripts]
-flash-attention = "flash_attention:main"
 
 [build-system]
 requires = ["hatchling"]

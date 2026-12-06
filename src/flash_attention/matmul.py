@@ -4,27 +4,6 @@ import triton.language as tl
 
 torch.manual_seed(0)
 DEVICE = triton.runtime.driver.active.get_active_torch_device()
-"""
-Consider matrix 3x4 (M*N)
-    a11, a12, a13, a14
-    a21, a22, a23, a24
-    a31, a32, a33, a34
-
-    row-major format -> [0, 1, 2] [3, 4, 5]
-    i = 0 -> 0
-    i = 1 -> 1
-
-    col-access -> [0, 4, 8]
-    i = 0 -> 0
-    i = 1 -> i*4(N)
-    
-    ptrs -> []
-
-    A (M*K) * B (K*N) = C (M*N)
-    C[m,n] = sum A[m,k][B[k,n]]
-    For row-major stride =1
-    For col-major stride = 
-"""
 
 
 @triton.jit
@@ -52,7 +31,6 @@ def matmul_kernel(
     offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
     offs_k = tl.arange(0, BLOCK_K)
 
-    # accumulator
     acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
 
     m_mask = offs_m < M
@@ -120,32 +98,24 @@ def test_matmul(size=(256, 256), atol=1e-2, rtol=1e-2):
     print("Numerical test passed")
 
 
-def benchmark(size=(1024, 1024), iters=100):
+def benchmark(size=(1024, 1024)):
     A = torch.randn(size, device=DEVICE, dtype=torch.float16)
     B = torch.randn(size, device=DEVICE, dtype=torch.float16)
 
-    for _ in range(10):
-        triton_matmul(A, B)
-        torch.matmul(A, B)
+    M, K = A.shape
+    _, N = B.shape
+    # each output element needs K multiplies + K adds
+    flops = 2 * M * N * K
 
-    torch.cuda.synchronize()
+    # do_bench handles warmup, cuda sync, and L2 cache flushing between runs
+    triton_ms = triton.testing.do_bench(lambda: triton_matmul(A, B))
+    torch_ms = triton.testing.do_bench(lambda: torch.matmul(A, B))
 
-    import time
+    def to_tflops(ms):
+        return flops / (ms * 1e-3) / 1e12
 
-    triton_start = time.time()
-    for _ in range(iters):
-        triton_matmul(A, B)
-    torch.cuda.synchronize()
-    triton_time = (time.time() - triton_start) / iters
-
-    torch_start = time.time()
-    for _ in range(iters):
-        torch.matmul(A, B)
-    torch.cuda.synchronize()
-    torch_time = (time.time() - torch_start) / iters
-
-    print(f"Triton: {triton_time * 1e3:.3f} ms")
-    print(f"PyTorch: {torch_time * 1e3:.3f} ms")
+    print(f"Triton:  {triton_ms:.3f} ms  ({to_tflops(triton_ms):.2f} TFLOPS)")
+    print(f"PyTorch: {torch_ms:.3f} ms  ({to_tflops(torch_ms):.2f} TFLOPS)")
 
 
 if __name__ == "__main__":
